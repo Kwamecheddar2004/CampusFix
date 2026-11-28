@@ -22,6 +22,10 @@ $priorityFilter = strtolower(trim($_GET['priority'] ?? 'all'));
 $categoryFilter = (int) ($_GET['category'] ?? 0);
 $buildingFilter = trim($_GET['building'] ?? '');
 $techFilter = (int) ($_GET['technician'] ?? 0);
+$perPage = 15;
+$page = max(1, (int) ($_GET['page'] ?? 1));
+$totalRows = 0;
+$totalPages = 1;
 
 $tickets = [];
 $categories = [];
@@ -35,11 +39,7 @@ try {
     $buildings   = $pdo->query("SELECT DISTINCT building_code, building_name FROM campus_locations WHERE is_active = 1 ORDER BY building_name ASC")->fetchAll();
     $technicians = $pdo->query("SELECT id, full_name FROM users WHERE role = 'technician' AND status = 'active' ORDER BY full_name ASC")->fetchAll();
 
-    $sql = "
-        SELECT t.*, c.name as category_name, c.icon as category_icon,
-               l.building_name, l.room_number,
-               r.full_name as reporter_name, r.email as reporter_email,
-               tech.full_name as technician_name
+    $whereSql = "
         FROM tickets t
         JOIN categories c ON t.category_id = c.id
         JOIN campus_locations l ON t.location_id = l.id
@@ -51,32 +51,32 @@ try {
     $params = [];
 
     if ($statusFilter !== 'all' && !empty($statusFilter)) {
-        $sql .= " AND t.status = ?";
+        $whereSql .= " AND t.status = ?";
         $params[] = $statusFilter;
     }
 
     if ($priorityFilter !== 'all' && !empty($priorityFilter)) {
-        $sql .= " AND t.priority = ?";
+        $whereSql .= " AND t.priority = ?";
         $params[] = $priorityFilter;
     }
 
     if ($categoryFilter > 0) {
-        $sql .= " AND t.category_id = ?";
+        $whereSql .= " AND t.category_id = ?";
         $params[] = $categoryFilter;
     }
 
     if (!empty($buildingFilter)) {
-        $sql .= " AND l.building_code = ?";
+        $whereSql .= " AND l.building_code = ?";
         $params[] = $buildingFilter;
     }
 
     if ($techFilter > 0) {
-        $sql .= " AND t.assigned_to = ?";
+        $whereSql .= " AND t.assigned_to = ?";
         $params[] = $techFilter;
     }
 
     if (!empty($search)) {
-        $sql .= " AND (t.ticket_number LIKE ? OR t.title LIKE ? OR r.full_name LIKE ? OR l.building_name LIKE ?)";
+        $whereSql .= " AND (t.ticket_number LIKE ? OR t.title LIKE ? OR r.full_name LIKE ? OR l.building_name LIKE ?)";
         $term = "%{$search}%";
         $params[] = $term;
         $params[] = $term;
@@ -84,13 +84,26 @@ try {
         $params[] = $term;
     }
 
-    $sql .= " ORDER BY 
+    $countStmt = $pdo->prepare("SELECT COUNT(*) " . $whereSql);
+    $countStmt->execute($params);
+    $totalRows = (int) $countStmt->fetchColumn();
+    $totalPages = max(1, (int) ceil($totalRows / $perPage));
+    $page = min($page, $totalPages);
+    $offset = ($page - 1) * $perPage;
+
+    $sql = "
+        SELECT t.*, c.name as category_name, c.icon as category_icon,
+               l.building_name, l.room_number,
+               r.full_name as reporter_name, r.email as reporter_email,
+               tech.full_name as technician_name
+        " . $whereSql . " ORDER BY 
         CASE WHEN t.status = 'pending' THEN 1
              WHEN t.priority = 'urgent' THEN 2
              WHEN t.severity = 'critical' THEN 3
              WHEN t.status = 'reopened' THEN 4
              ELSE 5 END,
-        t.created_at DESC";
+        t.created_at DESC
+        LIMIT {$perPage} OFFSET {$offset}";
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
@@ -114,7 +127,7 @@ include_once INCLUDES_PATH . 'sidebar.php';
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
                 <div>
                     <h5 class="cf-card-title mb-1">Master Incident Triage Desk</h5>
-                    <small class="text-muted">Filtering <?= count($tickets) ?> campus ticket(s)</small>
+                    <small class="text-muted">Showing <?= count($tickets) ?> of <?= $totalRows ?> campus ticket(s)</small>
                 </div>
                 <div class="d-flex gap-2">
                     <a href="<?= BASE_URL ?>admin/analytics.php" class="btn btn-outline-secondary btn-sm fw-semibold">
@@ -265,6 +278,7 @@ include_once INCLUDES_PATH . 'sidebar.php';
                         </tbody>
                     </table>
                 </div>
+                <?= render_pagination($page, $totalPages, $_GET) ?>
             <?php endif; ?>
         </div>
 

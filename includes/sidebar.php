@@ -39,6 +39,12 @@ $currentScript = basename($_SERVER['PHP_SELF']);
                     <span>My Reports</span>
                 </a>
             </li>
+            <li class="menu-item">
+                <a href="<?= BASE_URL ?>student/profile.php" class="menu-link <?= ($currentScript === 'profile.php') ? 'active' : '' ?>">
+                    <i class="bi bi-person-gear"></i>
+                    <span>My Profile</span>
+                </a>
+            </li>
 
         <?php elseif ($role === 'technician'): ?>
             <li class="menu-item">

@@ -57,19 +57,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'override_status') {
         $newStatus = trim($_POST['status'] ?? $ticket['status']);
         $reason    = trim($_POST['reason'] ?? 'Admin status override.');
+        $allowedStatuses = ['pending', 'assigned', 'in_progress', 'resolved', 'closed', 'reopened', 'cancelled'];
 
-        $upStmt = $pdo->prepare("UPDATE tickets SET status = ?, updated_at = NOW() WHERE id = ?");
-        $upStmt->execute([$newStatus, $ticketId]);
+        if (in_array($newStatus, $allowedStatuses, true)) {
+            $resolvedExpr = ($newStatus === 'resolved') ? "COALESCE(resolved_at, NOW())" : "resolved_at";
+            $closedExpr   = ($newStatus === 'closed') ? "COALESCE(closed_at, NOW())" : "closed_at";
 
-        // Status History
-        $histStmt = $pdo->prepare("
-            INSERT INTO ticket_status_history (ticket_id, old_status, new_status, changed_by, notes, created_at)
-            VALUES (?, ?, ?, ?, ?, NOW())
-        ");
-        $histStmt->execute([$ticketId, $ticket['status'], $newStatus, $user['id'], "Admin override: {$reason}"]);
+            $upStmt = $pdo->prepare("UPDATE tickets SET status = ?, resolved_at = {$resolvedExpr}, closed_at = {$closedExpr}, updated_at = NOW() WHERE id = ?");
+            $upStmt->execute([$newStatus, $ticketId]);
 
-        log_activity($user['id'], 'admin_status_override', 'ticket', $ticketId, ['new_status' => $newStatus]);
-        flash_message('success', "Ticket status changed to " . ucfirst($newStatus));
+            // Status History
+            $histStmt = $pdo->prepare("
+                INSERT INTO ticket_status_history (ticket_id, old_status, new_status, changed_by, notes, created_at)
+                VALUES (?, ?, ?, ?, ?, NOW())
+            ");
+            $histStmt->execute([$ticketId, $ticket['status'], $newStatus, $user['id'], "Admin override: {$reason}"]);
+
+            log_activity($user['id'], 'admin_status_override', 'ticket', $ticketId, ['new_status' => $newStatus]);
+            flash_message('success', "Ticket status changed to " . ucfirst($newStatus));
+        } else {
+            flash_message('danger', 'Invalid ticket status selected.');
+        }
         header("Location: " . BASE_URL . "admin/ticket-details.php?id=" . $ticketId);
         exit;
     }

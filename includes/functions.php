@@ -178,3 +178,92 @@ function get_unread_notifications_count(int $userId): int
     }
 }
 
+/**
+ * Retrieve recent in-app notifications for a user
+ *
+ * @param int $userId
+ * @param int $limit
+ * @return array
+ */
+function get_recent_notifications(int $userId, int $limit = 8): array
+{
+    try {
+        $pdo = get_db_connection();
+        $stmt = $pdo->prepare("
+            SELECT id, ticket_id, title, message, is_read, created_at
+            FROM notifications
+            WHERE user_id = ? AND channel = 'in_app'
+            ORDER BY is_read ASC, id DESC
+            LIMIT ?
+        ");
+        $stmt->bindValue(1, $userId, PDO::PARAM_INT);
+        $stmt->bindValue(2, $limit, PDO::PARAM_INT);
+        $stmt->execute();
+        return $stmt->fetchAll() ?: [];
+    } catch (Exception $e) {
+        return [];
+    }
+}
+
+/**
+ * Check if a resolved ticket is still within the 7-calendar-day reopen window
+ *
+ * @param array $ticket
+ * @return bool
+ */
+function can_reopen_ticket(array $ticket): bool
+{
+    if (($ticket['status'] ?? '') !== 'resolved') {
+        return false;
+    }
+    if (empty($ticket['resolved_at'])) {
+        return true;
+    }
+    $resolvedTs = strtotime($ticket['resolved_at']);
+    if ($resolvedTs === false) {
+        return true;
+    }
+    return (time() - $resolvedTs) <= (7 * 86400);
+}
+
+/**
+ * Render Bootstrap pagination controls while preserving query parameters
+ *
+ * @param int $currentPage
+ * @param int $totalPages
+ * @param array $queryParams
+ * @return string
+ */
+function render_pagination(int $currentPage, int $totalPages, array $queryParams = []): string
+{
+    if ($totalPages <= 1) {
+        return '';
+    }
+
+    unset($queryParams['page']);
+    $buildUrl = function (int $p) use ($queryParams): string {
+        $params = array_merge($queryParams, ['page' => $p]);
+        return '?' . http_build_query($params);
+    };
+
+    $html = '<nav aria-label="Pagination" class="mt-3 d-flex justify-content-between align-items-center flex-wrap gap-2">';
+    $html .= '<small class="text-muted">Page ' . $currentPage . ' of ' . $totalPages . '</small>';
+    $html .= '<ul class="pagination pagination-sm mb-0">';
+
+    $prevDisabled = ($currentPage <= 1) ? ' disabled' : '';
+    $html .= '<li class="page-item' . $prevDisabled . '"><a class="page-link" href="' . htmlspecialchars($buildUrl(max(1, $currentPage - 1))) . '">&laquo; Prev</a></li>';
+
+    $start = max(1, $currentPage - 2);
+    $end = min($totalPages, $currentPage + 2);
+    for ($i = $start; $i <= $end; $i++) {
+        $active = ($i === $currentPage) ? ' active' : '';
+        $html .= '<li class="page-item' . $active . '"><a class="page-link" href="' . htmlspecialchars($buildUrl($i)) . '">' . $i . '</a></li>';
+    }
+
+    $nextDisabled = ($currentPage >= $totalPages) ? ' disabled' : '';
+    $html .= '<li class="page-item' . $nextDisabled . '"><a class="page-link" href="' . htmlspecialchars($buildUrl(min($totalPages, $currentPage + 1))) . '">Next &raquo;</a></li>';
+
+    $html .= '</ul></nav>';
+    return $html;
+}
+

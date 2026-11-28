@@ -61,7 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash_message('danger', 'A user with this email address already exists.');
             } else {
                 $prefix = ($role === 'technician') ? 'TECH' : (($role === 'admin') ? 'ADM' : 'STU');
-                $userCode = $prefix . '-' . date('Y') . '-' . rand(100, 999);
+                $userCode = $prefix . '-' . date('Y') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 5));
                 $hash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 10]);
 
                 $insStmt = $pdo->prepare("
@@ -76,6 +76,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 header("Location: " . BASE_URL . "admin/users.php?role=" . urlencode($role));
                 exit;
             }
+        }
+    }
+
+    // Action 3: Update Existing User Role / Profile (FR-ADMIN-5)
+    if ($action === 'update_user') {
+        $targetUserId = (int) ($_POST['user_id'] ?? 0);
+        $fullName     = trim($_POST['full_name'] ?? '');
+        $phone        = trim($_POST['phone'] ?? '');
+        $department   = trim($_POST['department'] ?? '');
+        $newRole      = trim($_POST['role'] ?? 'student');
+
+        if ($targetUserId > 0 && !empty($fullName) && in_array($newRole, ['student', 'technician', 'admin'], true)) {
+            if ($targetUserId === $user['id'] && $newRole !== $user['role']) {
+                flash_message('danger', 'You cannot demote your own active administrator account.');
+            } else {
+                $upStmt = $pdo->prepare("
+                    UPDATE users
+                    SET full_name = ?, phone = ?, department = ?, role = ?, updated_at = NOW()
+                    WHERE id = ?
+                ");
+                $upStmt->execute([$fullName, $phone, $department, $newRole, $targetUserId]);
+
+                log_activity($user['id'], 'user_updated', 'user', $targetUserId, ['role' => $newRole, 'department' => $department]);
+                flash_message('success', "User '{$fullName}' updated successfully.");
+            }
+            header("Location: " . BASE_URL . "admin/users.php?role=" . urlencode($roleFilter));
+            exit;
         }
     }
 }
@@ -200,6 +227,18 @@ include_once INCLUDES_PATH . 'sidebar.php';
                                 </td>
                                 <td class="small text-muted"><?= date('M j, Y', strtotime($u['created_at'])) ?></td>
                                 <td class="text-end">
+                                    <button type="button"
+                                            class="btn btn-sm btn-light border py-0 px-2 me-1 btn-edit-user"
+                                            style="font-size: 0.75rem;"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#editUserModal"
+                                            data-id="<?= $u['id'] ?>"
+                                            data-name="<?= htmlspecialchars($u['full_name']) ?>"
+                                            data-role="<?= htmlspecialchars($u['role']) ?>"
+                                            data-dept="<?= htmlspecialchars($u['department'] ?? '') ?>"
+                                            data-phone="<?= htmlspecialchars($u['phone'] ?? '') ?>">
+                                        Edit / Role
+                                    </button>
                                     <?php if ($u['id'] !== $user['id']): ?>
                                         <form method="POST" action="" class="d-inline">
                                             <?= csrf_field() ?>
@@ -280,6 +319,64 @@ include_once INCLUDES_PATH . 'sidebar.php';
         </div>
     </div>
 </div>
+
+<!-- Modal: Edit User / Assign Role -->
+<div class="modal fade" id="editUserModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form method="POST" action="">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="update_user">
+                <input type="hidden" name="user_id" id="edit_user_id">
+
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-person-gear"></i> Edit User & Role</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-secondary">Full Name *</label>
+                        <input type="text" name="full_name" id="edit_user_name" class="form-control" required>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold text-secondary">Assigned Role *</label>
+                            <select name="role" id="edit_user_role" class="form-select" required>
+                                <option value="student">Student / Reporter</option>
+                                <option value="technician">Technician</option>
+                                <option value="admin">Administrator</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold text-secondary">Phone Number</label>
+                            <input type="tel" name="phone" id="edit_user_phone" class="form-control">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-secondary">Department / Unit</label>
+                        <input type="text" name="department" id="edit_user_dept" class="form-control">
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm fw-semibold px-3">Save User Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+document.querySelectorAll('.btn-edit-user').forEach(btn => {
+    btn.addEventListener('click', function () {
+        document.getElementById('edit_user_id').value = this.dataset.id;
+        document.getElementById('edit_user_name').value = this.dataset.name;
+        document.getElementById('edit_user_role').value = this.dataset.role;
+        document.getElementById('edit_user_dept').value = this.dataset.dept;
+        document.getElementById('edit_user_phone').value = this.dataset.phone;
+    });
+});
+</script>
 
 <?php include_once INCLUDES_PATH . 'footer.php'; ?>
 

@@ -9,6 +9,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth_guard.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/UploadService.php';
+require_once __DIR__ . '/../includes/NotificationService.php';
 
 // Enforce Student Role
 require_role('student');
@@ -113,22 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ");
             $historyStmt->execute([$ticketId, $user['id']]);
 
-            // 5. Create in-app Notification for System Administrators
-            $adminIds = $pdo->query("SELECT id FROM users WHERE role = 'admin' AND status = 'active'")->fetchAll(PDO::FETCH_COLUMN);
-            $notifStmt = $pdo->prepare("
-                INSERT INTO notifications (user_id, ticket_id, title, message, channel, status, created_at)
-                VALUES (?, ?, ?, ?, 'in_app', 'sent', NOW())
-            ");
-            foreach ($adminIds as $adminId) {
-                $notifStmt->execute([
-                    $adminId,
-                    $ticketId,
-                    "New Fault Reported ({$ticketNumber})",
-                    "Student {$user['full_name']} reported a {$severity} severity issue: '{$title}'"
-                ]);
-            }
-
-            // 6. Security Audit Log
+            // 5. Security Audit Log
             log_activity($user['id'], 'ticket_created', 'ticket', $ticketId, [
                 'ticket_number' => $ticketNumber,
                 'category_id'   => $categoryId,
@@ -138,6 +124,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             // Commit Transaction
             $pdo->commit();
+
+            // 6. Dispatch Multi-Channel Notifications (Confirmation email to student + In-app alerts to admins)
+            NotificationService::notifyTicketCreated($ticketId);
 
             flash_message('success', "Ticket {$ticketNumber} submitted successfully! Your problem has been queued for technician assignment.");
             header("Location: " . BASE_URL . "student/ticket-details.php?id=" . $ticketId);
@@ -207,15 +196,27 @@ include_once INCLUDES_PATH . 'sidebar.php';
                                     <div class="invalid-feedback">Please choose a fault category.</div>
                                 </div>
 
-                                <!-- Campus Location -->
+                                <!-- Campus Building & Cascading Location Selection (FR-REPORT-2) -->
                                 <div class="col-md-6">
+                                    <label for="building_filter" class="form-label small fw-semibold text-secondary">
+                                        Campus Building <span class="text-danger">*</span>
+                                    </label>
+                                    <select class="form-select mb-2" id="building_filter">
+                                        <option value="">All Campus Buildings...</option>
+                                        <?php foreach ($buildings as $bld): ?>
+                                            <option value="<?= htmlspecialchars($bld['building_code']) ?>">
+                                                <?= htmlspecialchars($bld['building_name']) ?> (<?= htmlspecialchars($bld['building_code']) ?>)
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+
                                     <label for="location_id" class="form-label small fw-semibold text-secondary">
-                                        Campus Location / Room <span class="text-danger">*</span>
+                                        Floor & Room / Specific Area <span class="text-danger">*</span>
                                     </label>
                                     <select class="form-select" id="location_id" name="location_id" required>
-                                        <option value="">Select Specific Location...</option>
+                                        <option value="">Select Specific Floor & Room...</option>
                                         <?php foreach ($locations as $loc): ?>
-                                            <option value="<?= $loc['id'] ?>" <?= ($locationId == $loc['id']) ? 'selected' : '' ?>>
+                                            <option value="<?= $loc['id'] ?>" data-building="<?= htmlspecialchars($loc['building_code']) ?>" <?= ($locationId == $loc['id']) ? 'selected' : '' ?>>
                                                 <?= htmlspecialchars($loc['building_name']) ?> — <?= htmlspecialchars($loc['floor']) ?> (<?= htmlspecialchars($loc['room_number'] ?? 'General Area') ?>)
                                             </option>
                                         <?php endforeach; ?>
@@ -334,6 +335,55 @@ include_once INCLUDES_PATH . 'sidebar.php';
         </div>
     </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const buildingSelect = document.getElementById('building_filter');
+    const locationSelect = document.getElementById('location_id');
+    if (!buildingSelect || !locationSelect) return;
+
+    const allOptions = Array.from(locationSelect.options).slice(1).map(opt => ({
+        value: opt.value,
+        text: opt.text,
+        building: opt.getAttribute('data-building') || ''
+    }));
+
+    buildingSelect.addEventListener('change', async function () {
+        const bCode = this.value;
+        const currentVal = locationSelect.value;
+
+        try {
+            const url = '<?= BASE_URL ?>api/locations.php' + (bCode ? '?building_code=' + encodeURIComponent(bCode) : '');
+            const resp = await fetch(url);
+            const data = await resp.json();
+            if (data && data.success && Array.isArray(data.locations)) {
+                locationSelect.innerHTML = '<option value="">Select Specific Floor & Room...</option>';
+                data.locations.forEach(loc => {
+                    const opt = document.createElement('option');
+                    opt.value = loc.id;
+                    opt.text = loc.building_name + ' — ' + loc.floor + ' (' + (loc.room_number || 'General Area') + ')';
+                    if (String(loc.id) === String(currentVal)) opt.selected = true;
+                    locationSelect.appendChild(opt);
+                });
+                return;
+            }
+        } catch (e) {
+            // Fallback to local options list if offline
+        }
+
+        locationSelect.innerHTML = '<option value="">Select Specific Floor & Room...</option>';
+        allOptions.forEach(item => {
+            if (!bCode || item.building === bCode) {
+                const opt = document.createElement('option');
+                opt.value = item.value;
+                opt.text = item.text;
+                if (String(item.value) === String(currentVal)) opt.selected = true;
+                locationSelect.appendChild(opt);
+            }
+        });
+    });
+});
+</script>
 
 <?php include_once INCLUDES_PATH . 'footer.php'; ?>
 

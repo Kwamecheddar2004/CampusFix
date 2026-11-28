@@ -8,6 +8,7 @@ require_once __DIR__ . '/functions.php';
 
 $user = current_user();
 $unreadNotifs = $user ? get_unread_notifications_count($user['id']) : 0;
+$recentNotifs = $user ? get_recent_notifications($user['id'], 8) : [];
 ?>
 <header class="app-header">
     <div class="d-flex align-items-center gap-3">
@@ -34,26 +35,52 @@ $unreadNotifs = $user ? get_unread_notifications_count($user['id']) : 0;
             <button class="btn btn-light position-relative rounded-circle p-2 border" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                 <i class="bi bi-bell text-secondary"></i>
                 <?php if ($unreadNotifs > 0): ?>
-                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size: 0.65rem;">
+                    <span id="notifBadgeCount" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size: 0.65rem;">
                         <?= $unreadNotifs ?>
                     </span>
                 <?php endif; ?>
             </button>
-            <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="min-width: 280px; padding: 0.5rem 0;">
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="min-width: 320px; max-width: 360px; padding: 0.5rem 0;">
                 <li class="dropdown-header fw-bold text-dark d-flex justify-content-between align-items-center">
                     <span>Notifications</span>
-                    <span class="badge bg-primary rounded-pill"><?= $unreadNotifs ?> new</span>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-primary rounded-pill" id="notifHeaderCount"><?= $unreadNotifs ?> new</span>
+                        <?php if ($unreadNotifs > 0): ?>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" style="font-size: 0.72rem;" onclick="markAllNotificationsRead()">
+                                Mark all read
+                            </button>
+                        <?php endif; ?>
+                    </div>
                 </li>
                 <li><hr class="dropdown-divider my-1"></li>
-                <?php if ($unreadNotifs === 0): ?>
+                <?php if (empty($recentNotifs)): ?>
                     <li class="px-3 py-3 text-center text-muted small">
                         <i class="bi bi-bell-slash text-secondary d-block fs-4 mb-1"></i>
-                        No unread notifications
+                        No notifications yet
                     </li>
                 <?php else: ?>
-                    <li class="px-3 py-2 small text-secondary">
-                        You have <?= $unreadNotifs ?> pending alert(s). Check your ticket dashboard for details.
-                    </li>
+                    <div style="max-height: 300px; overflow-y: auto;">
+                        <?php foreach ($recentNotifs as $n):
+                            $ticketLink = !empty($n['ticket_id']) ? (BASE_URL . $user['role'] . '/ticket-details.php?id=' . (int)$n['ticket_id']) : '#';
+                        ?>
+                            <li>
+                                <a class="dropdown-item py-2 px-3 border-bottom <?= ($n['is_read'] == 0) ? 'bg-primary-subtle bg-opacity-10' : '' ?>"
+                                   href="<?= htmlspecialchars($ticketLink) ?>"
+                                   onclick="markNotificationRead(<?= (int)$n['id'] ?>)">
+                                    <div class="d-flex justify-content-between align-items-start gap-2">
+                                        <strong class="small text-dark text-wrap"><?= htmlspecialchars($n['title']) ?></strong>
+                                        <?php if ($n['is_read'] == 0): ?>
+                                            <span class="badge bg-primary rounded-circle p-1" title="Unread"></span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <div class="text-secondary text-wrap" style="font-size: 0.75rem; line-height: 1.35;">
+                                        <?= htmlspecialchars($n['message']) ?>
+                                    </div>
+                                    <small class="text-muted" style="font-size: 0.68rem;"><?= time_ago($n['created_at']) ?></small>
+                                </a>
+                            </li>
+                        <?php endforeach; ?>
+                    </div>
                 <?php endif; ?>
             </ul>
         </div>
@@ -75,9 +102,39 @@ $unreadNotifs = $user ? get_unread_notifications_count($user['id']) : 0;
                         <?= htmlspecialchars($user['role']) ?>
                     </span>
                 </li>
+                <?php if ($user['role'] === 'student'): ?>
+                    <li><a class="dropdown-item py-2 small" href="<?= BASE_URL ?>student/profile.php"><i class="bi bi-person-gear text-primary me-2"></i> Account & Password</a></li>
+                <?php endif; ?>
                 <li><a class="dropdown-item py-2 small" href="<?= BASE_URL ?>auth/logout.php"><i class="bi bi-box-arrow-right text-danger me-2"></i> Sign Out</a></li>
             </ul>
         </div>
+        <script>
+            const CF_NOTIF_CSRF = <?= json_encode(csrf_token()) ?>;
+            const CF_NOTIF_API  = <?= json_encode(BASE_URL . 'api/notifications.php') ?>;
+            function markNotificationRead(id) {
+                if (!id) return;
+                fetch(CF_NOTIF_API, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json', 'X-CSRF-Token': CF_NOTIF_CSRF},
+                    body: JSON.stringify({action: 'mark_read', notification_id: id, csrf_token: CF_NOTIF_CSRF}),
+                    keepalive: true
+                }).catch(() => {});
+            }
+            function markAllNotificationsRead() {
+                fetch(CF_NOTIF_API, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json', 'X-CSRF-Token': CF_NOTIF_CSRF},
+                    body: JSON.stringify({action: 'mark_all_read', csrf_token: CF_NOTIF_CSRF})
+                }).then(r => r.json()).then(res => {
+                    if (res.success) {
+                        const badge = document.getElementById('notifBadgeCount');
+                        if (badge) badge.remove();
+                        const hdr = document.getElementById('notifHeaderCount');
+                        if (hdr) hdr.innerText = '0 new';
+                    }
+                }).catch(() => {});
+            }
+        </script>
         <?php endif; ?>
     </div>
 </header>

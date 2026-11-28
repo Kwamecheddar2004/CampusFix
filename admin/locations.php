@@ -44,6 +44,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
+    // Action 2: Update Location
+    if ($action === 'update_location') {
+        $locId        = (int) ($_POST['location_id'] ?? 0);
+        $buildingName = trim($_POST['building_name'] ?? '');
+        $buildingCode = strtoupper(trim($_POST['building_code'] ?? ''));
+        $floor        = trim($_POST['floor'] ?? 'Ground Floor');
+        $roomNumber   = trim($_POST['room_number'] ?? '');
+        $description  = trim($_POST['area_description'] ?? '');
+
+        if ($locId > 0 && !empty($buildingName) && !empty($buildingCode)) {
+            $upStmt = $pdo->prepare("
+                UPDATE campus_locations
+                SET building_name = ?, building_code = ?, floor = ?, room_number = ?, area_description = ?
+                WHERE id = ?
+            ");
+            $upStmt->execute([$buildingName, $buildingCode, $floor, $roomNumber, $description, $locId]);
+
+            log_activity($user['id'], 'location_updated', 'location', $locId, ['building' => $buildingName]);
+            flash_message('success', "Location '{$buildingName}' updated successfully.");
+            header("Location: " . BASE_URL . "admin/locations.php");
+            exit;
+        }
+    }
+
     // Action 2: Toggle Active Status
     if ($action === 'toggle_active') {
         $locId = (int) ($_POST['location_id'] ?? 0);
@@ -130,6 +154,19 @@ include_once INCLUDES_PATH . 'sidebar.php';
                                     <?php endif; ?>
                                 </td>
                                 <td class="text-end">
+                                    <button type="button"
+                                            class="btn btn-sm btn-light border py-0 px-2 me-1 btn-edit-location"
+                                            style="font-size: 0.75rem;"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#editLocationModal"
+                                            data-id="<?= $loc['id'] ?>"
+                                            data-name="<?= htmlspecialchars($loc['building_name']) ?>"
+                                            data-code="<?= htmlspecialchars($loc['building_code']) ?>"
+                                            data-floor="<?= htmlspecialchars($loc['floor']) ?>"
+                                            data-room="<?= htmlspecialchars($loc['room_number'] ?? '') ?>"
+                                            data-desc="<?= htmlspecialchars($loc['area_description'] ?? '') ?>">
+                                        Edit
+                                    </button>
                                     <form method="POST" action="" class="d-inline">
                                         <?= csrf_field() ?>
                                         <input type="hidden" name="action" value="toggle_active">
@@ -204,6 +241,69 @@ include_once INCLUDES_PATH . 'sidebar.php';
         </div>
     </div>
 </div>
+
+<!-- Modal: Edit Location -->
+<div class="modal fade" id="editLocationModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form method="POST" action="">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="update_location">
+                <input type="hidden" name="location_id" id="edit_loc_id">
+
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square"></i> Edit Campus Location</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-2 mb-3">
+                        <div class="col-8">
+                            <label class="form-label small fw-semibold text-secondary">Building Name *</label>
+                            <input type="text" name="building_name" id="edit_loc_name" class="form-control" required>
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small fw-semibold text-secondary">Building Code *</label>
+                            <input type="text" name="building_code" id="edit_loc_code" class="form-control font-monospace" required>
+                        </div>
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold text-secondary">Floor Level *</label>
+                            <input type="text" name="floor" id="edit_loc_floor" class="form-control" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold text-secondary">Room / Hall Number</label>
+                            <input type="text" name="room_number" id="edit_loc_room" class="form-control">
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-secondary">Area Details</label>
+                        <textarea class="form-control" name="area_description" id="edit_loc_desc" rows="2"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm fw-semibold px-3">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+document.querySelectorAll('.btn-edit-location').forEach(btn => {
+    btn.addEventListener('click', function () {
+        document.getElementById('edit_loc_id').value = this.dataset.id;
+        document.getElementById('edit_loc_name').value = this.dataset.name;
+        document.getElementById('edit_loc_code').value = this.dataset.code;
+        document.getElementById('edit_loc_floor').value = this.dataset.floor;
+        document.getElementById('edit_loc_room').value = this.dataset.room;
+        document.getElementById('edit_loc_desc').value = this.dataset.desc;
+    });
+});
+</script>
 
 <?php include_once INCLUDES_PATH . 'footer.php'; ?>
 

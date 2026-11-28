@@ -10,6 +10,7 @@ require_once __DIR__ . '/../includes/auth_guard.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/UploadService.php';
 require_once __DIR__ . '/../includes/PaymentService.php';
+require_once __DIR__ . '/../includes/NotificationService.php';
 
 require_role('technician');
 
@@ -71,17 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         ");
         $histStmt->execute([$ticketId, $ticket['status'], $user['id']]);
 
-        // In-App Notification to Reporter
-        $notifStmt = $pdo->prepare("
-            INSERT INTO notifications (user_id, ticket_id, title, message, channel, status, created_at)
-            VALUES (?, ?, ?, ?, 'in_app', 'sent', NOW())
-        ");
-        $notifStmt->execute([
-            $ticket['reporter_id'],
-            $ticketId,
-            "Repair Started ({$ticket['ticket_number']})",
-            "Technician {$user['full_name']} has started work on your reported issue."
-        ]);
+        NotificationService::notifyStatusChanged($ticketId, 'in_progress');
 
         log_activity($user['id'], 'ticket_started', 'ticket', $ticketId);
         flash_message('success', 'Work order status updated to In Progress.');
@@ -94,8 +85,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $resolutionNotes = trim($_POST['resolution_notes'] ?? '');
         $partsReplaced   = trim($_POST['parts_replaced'] ?? '');
 
-        if (empty($resolutionNotes)) {
-            flash_message('danger', 'Please document the repair actions taken in the resolution notes.');
+        if (empty($resolutionNotes) || strlen($resolutionNotes) < 20) {
+            flash_message('danger', 'Please document the repair actions taken in detail (minimum 20 characters).');
         } else {
             $fullNotes = $resolutionNotes;
             if (!empty($partsReplaced)) {
@@ -122,6 +113,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             ");
             $resStmt->execute([$fullNotes, $ticketId]);
 
+            // Mark active assignment as completed
+            $compStmt = $pdo->prepare("
+                UPDATE ticket_assignments
+                SET status = 'completed', completed_at = NOW()
+                WHERE ticket_id = ? AND technician_id = ? AND status = 'active'
+            ");
+            $compStmt->execute([$ticketId, $user['id']]);
+
             // Save resolution images if any
             if (!empty($resolutionPhotos)) {
                 UploadService::saveTicketImages($pdo, $ticketId, $user['id'], $resolutionPhotos, 'resolution');
@@ -134,20 +133,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             ");
             $histStmt->execute([$ticketId, $ticket['status'], $user['id'], "Technician completed repair: " . substr($resolutionNotes, 0, 150)]);
 
-            // Alert student
-            $notifStmt = $pdo->prepare("
-                INSERT INTO notifications (user_id, ticket_id, title, message, channel, status, created_at)
-                VALUES (?, ?, ?, ?, 'in_app', 'sent', NOW())
-            ");
-            $notifStmt->execute([
-                $ticket['reporter_id'],
-                $ticketId,
-                "Fault Resolved ({$ticket['ticket_number']})",
-                "Technician {$user['full_name']} marked your ticket as Resolved. Please inspect and confirm resolution."
-            ]);
-
             log_activity($user['id'], 'ticket_resolved', 'ticket', $ticketId, ['notes' => $fullNotes]);
             $pdo->commit();
+
+            // Multi-Channel Notification (In-App, Email, and SMS)
+            NotificationService::notifyStatusChanged($ticketId, 'resolved');
 
             flash_message('success', 'Ticket successfully marked as Resolved! The student has been notified to verify.');
             header("Location: " . BASE_URL . "technician/ticket-details.php?id=" . $ticketId);
@@ -484,8 +474,8 @@ include_once INCLUDES_PATH . 'sidebar.php';
                         <label for="resolution_notes" class="form-label small fw-bold text-dark">
                             Repair Actions Taken <span class="text-danger">*</span>
                         </label>
-                        <textarea class="form-control" name="resolution_notes" id="resolution_notes" rows="4" 
-                                  placeholder="Describe technical diagnostics, repairs performed, and tests completed to verify the fix..." required></textarea>
+                        <textarea class="form-control" name="resolution_notes" id="resolution_notes" rows="4" minlength="20"
+                                  placeholder="Describe technical diagnostics, repairs performed, and tests completed to verify the fix (min. 20 characters)..." required></textarea>
                     </div>
 
                     <div class="mb-3">

@@ -121,13 +121,32 @@ class NotificationService
             $mailer = new PHPMailerLite();
             $mailer->send($ticket['tech_email'], $techSubject, $techBody);
 
+            // In-app notification to Technician
+            $notifStmt = $pdo->prepare("
+                INSERT INTO notifications (user_id, ticket_id, title, message, channel, status, created_at)
+                VALUES (?, ?, ?, ?, 'in_app', 'sent', NOW())
+            ");
+            $notifStmt->execute([
+                $technicianId,
+                $ticketId,
+                "New Job Assigned ({$ticket['ticket_number']})",
+                "Ticket '{$ticket['title']}' in {$ticket['building_name']} has been assigned to you ({$ticket['priority']} priority)."
+            ]);
+
             // 2. Optional SMS Alert to Technician if priority is Urgent / High
             if (in_array($ticket['priority'], ['urgent', 'high']) && !empty($ticket['tech_phone'])) {
                 $smsText = "CampusFix URGENT JOB: {$ticket['ticket_number']} in {$ticket['building_name']} assigned to you. Details: {$ticket['title']}";
                 SmsService::sendSms($ticket['tech_phone'], $smsText, $ticketId, $technicianId);
             }
 
-            // 3. Email to Student Reporter
+            // 3. Email & In-App notification to Student Reporter
+            $notifStmt->execute([
+                $ticket['reporter_id'],
+                $ticketId,
+                "Technician Assigned ({$ticket['ticket_number']})",
+                "Your fault report has been assigned to technician {$ticket['tech_name']}."
+            ]);
+
             $userSubject = "Technician Assigned: [{$ticket['ticket_number']}]";
             $userBody = self::renderEmailTemplate(
                 "Technician Assigned to Your Fault",
@@ -162,7 +181,7 @@ class NotificationService
             $pdo = get_db_connection();
             $stmt = $pdo->prepare("
                 SELECT t.*, r.full_name as reporter_name, r.email as reporter_email, r.phone as reporter_phone,
-                       tech.full_name as tech_name
+                       tech.full_name as tech_name, tech.email as tech_email, tech.phone as tech_phone
                 FROM tickets t
                 JOIN users r ON t.reporter_id = r.id
                 LEFT JOIN users tech ON t.assigned_to = tech.id
@@ -182,11 +201,68 @@ class NotificationService
 
             $label = $statusLabels[$newStatus] ?? ucfirst($newStatus);
 
-            // In-app notification
             $notifStmt = $pdo->prepare("
                 INSERT INTO notifications (user_id, ticket_id, title, message, channel, status, created_at)
                 VALUES (?, ?, ?, ?, 'in_app', 'sent', NOW())
             ");
+            $mailer = new PHPMailerLite();
+
+            // When reopened by reporter, notify Admin(s) and Assigned Technician (FR-NOTIF-1)
+            if ($newStatus === 'reopened') {
+                if (!empty($ticket['assigned_to'])) {
+                    $notifStmt->execute([
+                        $ticket['assigned_to'],
+                        $ticketId,
+                        "Ticket Reopened ({$ticket['ticket_number']})",
+                        "Reporter {$ticket['reporter_name']} reopened ticket {$ticket['ticket_number']} for further inspection."
+                    ]);
+                    if (!empty($ticket['tech_email'])) {
+                        $techBody = self::renderEmailTemplate(
+                            "Ticket Reopened for Re-Inspection",
+                            $ticket['tech_name'] ?? 'Technician',
+                            "The reporter has reopened ticket <strong>{$ticket['ticket_number']}</strong> because the issue persists.",
+                            [
+                                'Ticket ID' => $ticket['ticket_number'],
+                                'Title'     => $ticket['title'],
+                                'Reporter'  => $ticket['reporter_name'],
+                                'Status'    => 'Reopened'
+                            ],
+                            BASE_URL . "technician/ticket-details.php?id=" . $ticket['id'],
+                            "Inspect Reopened Job"
+                        );
+                        $mailer->send($ticket['tech_email'], "Ticket Reopened: [{$ticket['ticket_number']}]", $techBody);
+                    }
+                }
+
+                $adminRows = $pdo->query("SELECT id, full_name, email FROM users WHERE role = 'admin' AND status = 'active'")->fetchAll();
+                foreach ($adminRows as $adm) {
+                    $notifStmt->execute([
+                        $adm['id'],
+                        $ticketId,
+                        "Ticket Reopened ({$ticket['ticket_number']})",
+                        "Reporter {$ticket['reporter_name']} reopened '{$ticket['title']}'. Review dispatch queue."
+                    ]);
+                    if (!empty($adm['email'])) {
+                        $admBody = self::renderEmailTemplate(
+                            "Ticket Reopened by Reporter",
+                            $adm['full_name'],
+                            "Ticket <strong>{$ticket['ticket_number']}</strong> has been reopened by {$ticket['reporter_name']}.",
+                            [
+                                'Ticket ID'  => $ticket['ticket_number'],
+                                'Title'      => $ticket['title'],
+                                'Technician' => $ticket['tech_name'] ?? 'Unassigned',
+                                'Status'     => 'Reopened'
+                            ],
+                            BASE_URL . "admin/ticket-details.php?id=" . $ticket['id'],
+                            "Review in Triage Desk"
+                        );
+                        $mailer->send($adm['email'], "Admin Alert - Ticket Reopened: [{$ticket['ticket_number']}]", $admBody);
+                    }
+                }
+                return;
+            }
+
+            // In-app notification to Reporter for technician/admin status updates
             $notifStmt->execute([
                 $ticket['reporter_id'],
                 $ticketId,
@@ -194,7 +270,7 @@ class NotificationService
                 "Your incident status changed to {$label}."
             ]);
 
-            // Email alert
+            // Email alert to Reporter
             $subject = "Ticket Status Update: [{$ticket['ticket_number']}] is now {$label}";
             $body = self::renderEmailTemplate(
                 "Maintenance Status Update",
@@ -210,7 +286,6 @@ class NotificationService
                 "View Updated Ticket"
             );
 
-            $mailer = new PHPMailerLite();
             $mailer->send($ticket['reporter_email'], $subject, $body);
 
             // SMS alert on resolution
@@ -245,8 +320,14 @@ class NotificationService
     ): string {
         $rowsHtml = '';
         foreach ($detailsKeyValues as $k => $v) {
-            $rowsHtml .= "<tr><td style='padding: 6px 12px; color: #64748b; font-size: 13px; font-weight: 600; width: 35%; border-bottom: 1px solid #f1f5f9;'>{$k}</td><td style='padding: 6px 12px; color: #1e293b; font-size: 13px; border-bottom: 1px solid #f1f5f9;'>{$v}</td></tr>";
+            $safeK = htmlspecialchars((string)$k, ENT_QUOTES, 'UTF-8');
+            $safeV = htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+            $rowsHtml .= "<tr><td style='padding: 6px 12px; color: #64748b; font-size: 13px; font-weight: 600; width: 35%; border-bottom: 1px solid #f1f5f9;'>{$safeK}</td><td style='padding: 6px 12px; color: #1e293b; font-size: 13px; border-bottom: 1px solid #f1f5f9;'>{$safeV}</td></tr>";
         }
+        $safeTitle = htmlspecialchars($title, ENT_QUOTES, 'UTF-8');
+        $safeRecipient = htmlspecialchars($recipientName, ENT_QUOTES, 'UTF-8');
+        $safeCtaLink = htmlspecialchars($ctaLink, ENT_QUOTES, 'UTF-8');
+        $safeCtaText = htmlspecialchars($ctaText, ENT_QUOTES, 'UTF-8');
 
         return "
         <!DOCTYPE html>
@@ -270,8 +351,8 @@ class NotificationService
                     <p style='margin: 4px 0 0 0; font-size: 13px; color: #94a3b8;'>Campus Maintenance & IT Fault Management</p>
                 </div>
                 <div class='email-body'>
-                    <h3 style='margin: 0 0 12px 0; color: #0f172a; font-size: 18px;'>{$title}</h3>
-                    <p style='margin: 0 0 12px 0;'>Hello <strong>{$recipientName}</strong>,</p>
+                    <h3 style='margin: 0 0 12px 0; color: #0f172a; font-size: 18px;'>{$safeTitle}</h3>
+                    <p style='margin: 0 0 12px 0;'>Hello <strong>{$safeRecipient}</strong>,</p>
                     <p style='margin: 0 0 16px 0;'>{$introText}</p>
                     
                     <table class='details-table'>
@@ -279,7 +360,7 @@ class NotificationService
                     </table>
 
                     <div style='text-align: center; margin: 24px 0 10px 0;'>
-                        <a href='{$ctaLink}' class='btn-cta'>{$ctaText}</a>
+                        <a href='{$safeCtaLink}' class='btn-cta'>{$safeCtaText}</a>
                     </div>
                 </div>
                 <div class='email-footer'>

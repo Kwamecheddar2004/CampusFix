@@ -8,6 +8,7 @@ require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth_guard.php';
 require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/NotificationService.php';
 
 require_role('admin');
 
@@ -87,6 +88,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ");
             $upStmt->execute([$technicianId, $priority, $newStatus, $ticketId]);
 
+            // Mark any prior active assignment records as reassigned
+            $reassignStmt = $pdo->prepare("
+                UPDATE ticket_assignments
+                SET status = 'reassigned', completed_at = NOW()
+                WHERE ticket_id = ? AND status = 'active'
+            ");
+            $reassignStmt->execute([$ticketId]);
+
             // Insert into ticket_assignments table
             $assignStmt = $pdo->prepare("
                 INSERT INTO ticket_assignments (ticket_id, technician_id, assigned_by, assigned_at, status, instructions)
@@ -109,30 +118,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $histStmt->execute([$ticketId, $oldStatus, $newStatus, $user['id'], $histNotes]);
 
-            // Dispatch In-App Notification to Technician
-            $notifTechStmt = $pdo->prepare("
-                INSERT INTO notifications (user_id, ticket_id, title, message, channel, status, created_at)
-                VALUES (?, ?, ?, ?, 'in_app', 'sent', NOW())
-            ");
-            $notifTechStmt->execute([
-                $technicianId,
-                $ticketId,
-                "New Job Assigned ({$ticket['ticket_number']})",
-                "Admin {$user['full_name']} dispatched ticket '{$ticket['title']}' to you with {$priority} priority."
-            ]);
-
-            // Dispatch In-App Notification to Reporter
-            $notifUserStmt = $pdo->prepare("
-                INSERT INTO notifications (user_id, ticket_id, title, message, channel, status, created_at)
-                VALUES (?, ?, ?, ?, 'in_app', 'sent', NOW())
-            ");
-            $notifUserStmt->execute([
-                $ticket['reporter_id'],
-                $ticketId,
-                "Technician Assigned ({$ticket['ticket_number']})",
-                "Your fault report has been assigned to technician {$techName}."
-            ]);
-
             // Security Audit Log
             log_activity($user['id'], 'ticket_assigned', 'ticket', $ticketId, [
                 'technician_id' => $technicianId,
@@ -140,6 +125,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]);
 
             $pdo->commit();
+
+            // Multi-Channel Notifications (Email, In-App, and Urgent/High SMS)
+            NotificationService::notifyTicketAssigned($ticketId, $technicianId);
 
             flash_message('success', "Ticket {$ticket['ticket_number']} dispatched to {$techName} successfully!");
             header("Location: " . BASE_URL . "admin/all-tickets.php");

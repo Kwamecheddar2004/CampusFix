@@ -9,6 +9,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth_guard.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/PaymentService.php';
+require_once __DIR__ . '/../includes/NotificationService.php';
 
 require_login();
 
@@ -80,16 +81,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         ");
         $histStmt->execute([$ticketId, $user['id'], "Student confirmed repair resolution with a {$rating}-star rating."]);
 
+        NotificationService::notifyStatusChanged($ticketId, 'closed');
+
         log_activity($user['id'], 'ticket_closed', 'ticket', $ticketId, ['rating' => $rating]);
         flash_message('success', 'Thank you! You have confirmed the repair and closed this ticket.');
         header("Location: " . BASE_URL . "student/ticket-details.php?id=" . $ticketId);
         exit;
     }
 
-    // Action B: Reopen Ticket
+    // Action B: Reopen Ticket (Allowed within 7 calendar days of resolution per FR-TRACK-2)
     if ($action === 'reopen_ticket' && $ticket['status'] === 'resolved') {
         $reopenReason = trim($_POST['reopen_reason'] ?? '');
-        if (empty($reopenReason)) {
+        if (!can_reopen_ticket($ticket)) {
+            flash_message('danger', 'The 7-day reopening window for this resolved ticket has expired. Please submit a new fault report.');
+        } elseif (empty($reopenReason)) {
             flash_message('danger', 'Please provide a clear reason explaining why the issue is not fixed.');
         } else {
             $reopenStmt = $pdo->prepare("
@@ -106,19 +111,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             ");
             $histStmt->execute([$ticketId, $user['id'], "Reopened by student: {$reopenReason}"]);
 
-            // Notify Assigned Tech and Admin
-            if (!empty($ticket['assigned_to'])) {
-                $notifStmt = $pdo->prepare("
-                    INSERT INTO notifications (user_id, ticket_id, title, message, channel, status, created_at)
-                    VALUES (?, ?, ?, ?, 'in_app', 'sent', NOW())
-                ");
-                $notifStmt->execute([
-                    $ticket['assigned_to'],
-                    $ticketId,
-                    "Ticket Reopened ({$ticket['ticket_number']})",
-                    "Student {$user['full_name']} stated the fault persists: {$reopenReason}"
-                ]);
-            }
+            // Notify Admin(s) and Assigned Technician via Multi-Channel Engine (FR-NOTIF-1)
+            NotificationService::notifyStatusChanged($ticketId, 'reopened');
 
             log_activity($user['id'], 'ticket_reopened', 'ticket', $ticketId, ['reason' => $reopenReason]);
             flash_message('warning', 'Ticket has been reopened and returned to the technical dispatch queue.');
@@ -210,9 +204,15 @@ $currentStep = $steps[$ticket['status']] ?? 1;
                         <button type="button" class="btn btn-success fw-semibold btn-sm shadow-sm" data-bs-toggle="modal" data-bs-target="#confirmModal">
                             <i class="bi bi-check2-circle me-1"></i> Confirm Fix & Close
                         </button>
-                        <button type="button" class="btn btn-outline-danger fw-semibold btn-sm" data-bs-toggle="modal" data-bs-target="#reopenModal">
-                            <i class="bi bi-arrow-clockwise me-1"></i> Reopen Ticket
-                        </button>
+                        <?php if (can_reopen_ticket($ticket)): ?>
+                            <button type="button" class="btn btn-outline-danger fw-semibold btn-sm" data-bs-toggle="modal" data-bs-target="#reopenModal">
+                                <i class="bi bi-arrow-clockwise me-1"></i> Reopen Ticket
+                            </button>
+                        <?php else: ?>
+                            <span class="badge bg-light text-muted border d-inline-flex align-items-center" title="Reopening is permitted within 7 calendar days of resolution">
+                                <i class="bi bi-clock-history me-1"></i> 7-Day Reopen Window Expired
+                            </span>
+                        <?php endif; ?>
                     <?php endif; ?>
                     <a href="<?= BASE_URL ?>student/my-tickets.php" class="btn btn-light border btn-sm text-muted">
                         <i class="bi bi-arrow-left me-1"></i> Back to List
@@ -649,6 +649,7 @@ $currentStep = $steps[$ticket['status']] ?? 1;
 async function executeSandboxPayment(type) {
     const ticketId = <?= $ticketId ?>;
     const channel = 'Paystack Online';
+    const csrfToken = <?= json_encode(csrf_token()) ?>;
 
     // Show Processing State
     document.getElementById('paymentActionsContainer').classList.add('d-none');
@@ -658,10 +659,14 @@ async function executeSandboxPayment(type) {
         // Step 1: Initialize transaction via API
         const initResp = await fetch('<?= BASE_URL ?>api/payment.php', {
             method: 'POST',
-            headers: {'Content-Type': 'application/json'},
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-Token': csrfToken
+            },
             body: JSON.stringify({
                 action: 'init_checkout',
-                ticket_id: ticketId
+                ticket_id: ticketId,
+                csrf_token: csrfToken
             })
         });
 
@@ -680,11 +685,15 @@ async function executeSandboxPayment(type) {
         // Step 2: Verify transaction
         const verifyResp = await fetch('<?= BASE_URL ?>api/payment.php', {
             method: 'POST',
-            headers: {'Content-Type': 'application/json'},
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-Token': csrfToken
+            },
             body: JSON.stringify({
                 action: 'verify_payment',
                 reference: paymentRef,
-                channel: channel
+                channel: channel,
+                csrf_token: csrfToken
             })
         });
 
@@ -708,31 +717,6 @@ async function executeSandboxPayment(type) {
         alert('Payment Error: ' + err.message);
         document.getElementById('paymentProcessingScreen').classList.add('d-none');
         document.getElementById('paymentActionsContainer').classList.remove('d-none');
-    }
-}
-</script>
-
-        const verifyData = await verifyResp.json();
-        if (!verifyData.success) {
-            throw new Error(verifyData.message || 'Payment verification failed');
-        }
-
-        // Step 4: Show Success State
-        document.getElementById('paymentProcessingScreen').classList.add('d-none');
-        document.getElementById('paymentSuccessScreen').classList.remove('d-none');
-        document.getElementById('procReceiptText').innerText = 'Receipt #' + verifyData.receipt_number + ' has been registered.';
-        document.getElementById('procReceiptBtn').href = verifyData.receipt_url;
-
-        // Redirect to receipt after 1.8 seconds
-        setTimeout(() => {
-            window.location.href = verifyData.receipt_url;
-        }, 1800);
-
-    } catch (err) {
-        alert('Payment Error: ' + err.message);
-        document.getElementById('paymentProcessingScreen').classList.add('d-none');
-        document.getElementById('paymentMethodTabs').classList.remove('d-none');
-        document.getElementById('paymentMethodContent').classList.remove('d-none');
     }
 }
 </script>

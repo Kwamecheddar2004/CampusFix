@@ -13,6 +13,7 @@ require_once __DIR__ . '/../includes/UploadService.php';
 require_once __DIR__ . '/../includes/PHPMailerLite.php';
 require_once __DIR__ . '/../includes/SmsService.php';
 require_once __DIR__ . '/../includes/PaymentService.php';
+require_once __DIR__ . '/../includes/NotificationService.php';
 
 class CampusFixTestRunner
 {
@@ -139,6 +140,36 @@ class CampusFixTestRunner
             'TC-12: External Payment Gateway (Paystack Storefront & Currency)',
             !empty($paymentLink) && str_contains($paymentLink, 'paystack') && in_array($currencySymbol, ['GH₵', 'GHS', '$']),
             'Payment service failed to load Paystack payment link or currency symbol.'
+        );
+
+        // Test 13: 7-Day Reopen Window Enforcement (FR-TRACK-2)
+        $recentResolved = ['status' => 'resolved', 'resolved_at' => date('Y-m-d H:i:s', time() - 2 * 86400)];
+        $expiredResolved = ['status' => 'resolved', 'resolved_at' => date('Y-m-d H:i:s', time() - 10 * 86400)];
+        $closedTicket = ['status' => 'closed', 'resolved_at' => date('Y-m-d H:i:s', time() - 86400)];
+        $this->assert(
+            'TC-13: 7-Day Ticket Reopen Window Policy',
+            can_reopen_ticket($recentResolved) && !can_reopen_ticket($expiredResolved) && !can_reopen_ticket($closedTicket),
+            '7-day reopen policy helper did not enforce window or status correctly.'
+        );
+
+        // Test 14: Ticket Ledger Pagination Rendering (NFR 5.1)
+        $paginationHtml = render_pagination(2, 5, ['status' => 'pending', 'page' => 2]);
+        $this->assert(
+            'TC-14: Pagination Helper & Query Parameter Preservation',
+            str_contains($paginationHtml, 'Page 2 of 5') && str_contains($paginationHtml, 'status=pending') && str_contains($paginationHtml, 'page=3'),
+            'Pagination helper failed to render expected page links and preserved filters.'
+        );
+
+        // Test 15: NotificationService Hooks & Receipt Schema Alignment
+        $notifMethodsOk = method_exists('NotificationService', 'notifyTicketCreated')
+            && method_exists('NotificationService', 'notifyTicketAssigned')
+            && method_exists('NotificationService', 'notifyStatusChanged');
+        $paymentSvcCode = file_get_contents(__DIR__ . '/../includes/PaymentService.php') ?: '';
+        $receiptColOk = str_contains($paymentSvcCode, 'l.room_number') && !str_contains($paymentSvcCode, 'l.room_name');
+        $this->assert(
+            'TC-15: NotificationService Hooks & Receipt SQL Schema Alignment',
+            $notifMethodsOk && $receiptColOk,
+            'NotificationService hooks or PaymentService room_number alignment failed verification.'
         );
     }
 

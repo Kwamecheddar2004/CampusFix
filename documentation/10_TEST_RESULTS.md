@@ -1,35 +1,39 @@
 # Quality Assurance Test Results & Verification Report
 ## CampusFix – Automated and Functional Verification Suite
 
-**Document Version:** 1.0.0  
-**Test Execution Date:** 2026-11-21  
-**Environment:** PHP 8.2+ | Apache 2.4 | MySQL 8.0+ / MariaDB 10.4 | XAMPP  
+**Document Version:** 1.1.0  
+**Test Execution Date:** 2026-11-28  
+**Environment:** PHP 8.2.12 | Apache 2.4 | MySQL 8.0+ / MariaDB 10.4 | XAMPP  
 **Test Suite Script:** `tests/test_runner.php`  
 
 ---
 
 ## 1. Executive QA Summary
 
-The CampusFix platform was subjected to automated unit, security, and functional verification assertions. All automated test cases passed with a **100% success rate (11 Passed, 0 Failed)** in **224.48 milliseconds**.
+The CampusFix platform was subjected to PHP syntax linting across all PHP source files and automated unit, security, and functional verification assertions. All automated test cases passed with a **100% success rate (15 Passed, 0 Failed)** in **234.93 milliseconds** (run standalone without active MySQL daemon; live DB flows require starting XAMPP Apache & MySQL).
 
 ```
 ======================================================================
  CampusFix Automated Quality Assurance Test Suite
- Execution Time: 224.48 ms | Total Assertions: 11
+ Execution Time: 234.93 ms | Total Assertions: 15
 ======================================================================
-[PASS] TC-01: Bcrypt Password Hashing & Verification           - Passed
-[PASS] TC-02: Output Escaping & XSS Protection                 - Passed
-[PASS] TC-03: CSRF Token Generation & Cryptographic Length     - Passed
-[PASS] TC-04: Ticket ID Sequential Numbering Format (CF-YYYY)  - Passed
-[PASS] TC-05: Visual Status Badge Indicators                   - Passed
-[PASS] TC-06: Severity & Priority Badges                       - Passed
-[PASS] TC-07: Human Friendly Relative Time Formatter           - Passed
-[PASS] TC-08: Email Notification Engine & Mock Fallback        - Passed
-[PASS] TC-09: SMS Integration & Mock Simulation Logging        - Passed
-[PASS] TC-10: File Upload Extension Whitelist Security         - Passed
-[PASS] TC-11: SLA Target Turnaround Hours Definition           - Passed
+[PASS] TC-01: Bcrypt Password Hashing & Verification           - Assertion passed.
+[PASS] TC-02: Output Escaping & XSS Protection                 - Assertion passed.
+[PASS] TC-03: CSRF Token Generation & Cryptographic Length     - Assertion passed.
+[PASS] TC-04: Ticket ID Sequential Numbering Format (CF-YYYY-XXXX) - Assertion passed.
+[PASS] TC-05: Visual Status Badge Indicators                   - Assertion passed.
+[PASS] TC-06: Severity & Priority Badges                       - Assertion passed.
+[PASS] TC-07: Human Friendly Relative Time Formatter           - Assertion passed.
+[PASS] TC-08: Email Notification Engine & Mock Fallback        - Assertion passed.
+[PASS] TC-09: SMS Integration & Mock Simulation Logging        - Assertion passed.
+[PASS] TC-10: File Upload Extension Whitelist Security         - Assertion passed.
+[PASS] TC-11: SLA Target Turnaround Hours Definition           - Assertion passed.
+[PASS] TC-12: External Payment Gateway (Paystack Storefront & Currency) - Assertion passed.
+[PASS] TC-13: 7-Day Ticket Reopen Window Policy                - Assertion passed.
+[PASS] TC-14: Pagination Helper & Query Parameter Preservation - Assertion passed.
+[PASS] TC-15: NotificationService Hooks & Receipt SQL Schema Alignment - Assertion passed.
 ======================================================================
-SUMMARY: 11 Passed, 0 Failed (100% Pass Rate).
+SUMMARY: 15 Passed, 0 Failed.
 ======================================================================
 ```
 
@@ -50,6 +54,10 @@ SUMMARY: 11 Passed, 0 Failed (100% Pass Rate).
 | **TC-09** | SMS Gateway | `SmsService` Mock Engine | Dispatched test SMS. Confirmed mock mode writes to `logs/sms_mock.log` and flags delivery as `mock_delivered` without carrier failures. | **PASSED** |
 | **TC-10** | Upload Security | `UploadService` Whitelist | Inspected allowed extension whitelist. Confirmed `jpg`, `jpeg`, `png`, and `webp` are allowed, while `.php`, `.exe`, `.sh` are strictly prohibited. | **PASSED** |
 | **TC-11** | Business Logic | SLA Threshold Constants | Confirmed turnaround window constants: Urgent (4h), High (12h), Medium (24h), and Low (72h). | **PASSED** |
+| **TC-12** | Payments | `PaymentService` Config | Confirmed Paystack storefront link and currency symbol load cleanly. | **PASSED** |
+| **TC-13** | Lifecycle | `can_reopen_ticket()` | Confirmed 7-calendar-day reopen window enforcement and closed ticket rejection. | **PASSED** |
+| **TC-14** | UI / Queries | `render_pagination()` | Confirmed pagination links render accurately and preserve active query filters. | **PASSED** |
+| **TC-15** | Notifications & SQL | `NotificationService` & `PaymentService` | Confirmed multi-channel lifecycle hooks exist and receipt query aligns with `room_number`. | **PASSED** |
 
 ---
 

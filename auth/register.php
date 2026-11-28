@@ -53,34 +53,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($checkStmt->fetch()) {
                 $error = 'An account with this email address already exists. Please log in.';
             } else {
-                // Generate user code if studentId empty
-                $userCode = !empty($studentId) ? $studentId : 'STU-' . date('Y') . '-' . rand(100, 999);
-                $hash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 10]);
+                // Generate unique user code if studentId empty, or verify provided studentId is unused
+                if (!empty($studentId)) {
+                    $codeCheck = $pdo->prepare("SELECT id FROM users WHERE user_code = ? LIMIT 1");
+                    $codeCheck->execute([$studentId]);
+                    if ($codeCheck->fetch()) {
+                        $error = 'This Student ID number is already registered.';
+                    }
+                    $userCode = $studentId;
+                } else {
+                    $userCode = 'STU-' . date('Y') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 5));
+                }
 
-                $insertStmt = $pdo->prepare("
-                    INSERT INTO users (user_code, full_name, email, phone, password_hash, role, department, status, created_at)
-                    VALUES (?, ?, ?, ?, ?, 'student', ?, 'active', NOW())
-                ");
-                $insertStmt->execute([$userCode, $fullName, $email, $phone, $hash, $department]);
-                $newUserId = (int) $pdo->lastInsertId();
+                if (empty($error)) {
+                    $hash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 10]);
 
-                log_activity($newUserId, 'user_registered', 'users', $newUserId, ['role' => 'student']);
+                    $insertStmt = $pdo->prepare("
+                        INSERT INTO users (user_code, full_name, email, phone, password_hash, role, department, status, created_at)
+                        VALUES (?, ?, ?, ?, ?, 'student', ?, 'active', NOW())
+                    ");
+                    $insertStmt->execute([$userCode, $fullName, $email, $phone, $hash, $department]);
+                    $newUserId = (int) $pdo->lastInsertId();
 
-                // Auto-login newly registered student
-                session_regenerate_id(true);
-                $_SESSION['user'] = [
-                    'id'          => $newUserId,
-                    'user_code'   => $userCode,
-                    'full_name'   => $fullName,
-                    'email'       => $email,
-                    'role'        => 'student',
-                    'department'  => $department,
-                    'avatar'      => null
-                ];
+                    log_activity($newUserId, 'user_registered', 'users', $newUserId, ['role' => 'student']);
 
-                flash_message('success', 'Your student account has been created successfully! Welcome to CampusFix.');
-                header("Location: " . BASE_URL . "student/dashboard.php");
-                exit;
+                    // Auto-login newly registered student
+                    session_regenerate_id(true);
+                    $_SESSION['user'] = [
+                        'id'          => $newUserId,
+                        'user_code'   => $userCode,
+                        'full_name'   => $fullName,
+                        'email'       => $email,
+                        'role'        => 'student',
+                        'department'  => $department,
+                        'avatar'      => null
+                    ];
+
+                    flash_message('success', 'Your student account has been created successfully! Welcome to CampusFix.');
+                    header("Location: " . BASE_URL . "student/dashboard.php");
+                    exit;
+                }
             }
         } catch (Exception $e) {
             $error = 'Registration failed: ' . $e->getMessage();

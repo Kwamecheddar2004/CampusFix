@@ -21,6 +21,10 @@ $pageSubtitle = 'Review report history, status progressions, and technician note
 $search = trim($_GET['search'] ?? '');
 $statusFilter = strtolower(trim($_GET['status'] ?? 'all'));
 $categoryFilter = (int) ($_GET['category'] ?? 0);
+$perPage = 15;
+$page = max(1, (int) ($_GET['page'] ?? 1));
+$totalRows = 0;
+$totalPages = 1;
 
 $tickets = [];
 $categories = [];
@@ -29,10 +33,7 @@ try {
     $pdo = get_db_connection();
     $categories = $pdo->query("SELECT id, name FROM categories WHERE is_active = 1 ORDER BY name ASC")->fetchAll();
 
-    $sql = "
-        SELECT t.*, c.name as category_name, c.icon as category_icon,
-               l.building_name, l.room_number,
-               tech.full_name as technician_name
+    $whereSql = "
         FROM tickets t
         JOIN categories c ON t.category_id = c.id
         JOIN campus_locations l ON t.location_id = l.id
@@ -43,7 +44,7 @@ try {
     $params = [$user['id']];
 
     if (!empty($search)) {
-        $sql .= " AND (t.ticket_number LIKE ? OR t.title LIKE ? OR t.description LIKE ?)";
+        $whereSql .= " AND (t.ticket_number LIKE ? OR t.title LIKE ? OR t.description LIKE ?)";
         $term = "%{$search}%";
         $params[] = $term;
         $params[] = $term;
@@ -51,16 +52,27 @@ try {
     }
 
     if ($statusFilter !== 'all' && !empty($statusFilter)) {
-        $sql .= " AND t.status = ?";
+        $whereSql .= " AND t.status = ?";
         $params[] = $statusFilter;
     }
 
     if ($categoryFilter > 0) {
-        $sql .= " AND t.category_id = ?";
+        $whereSql .= " AND t.category_id = ?";
         $params[] = $categoryFilter;
     }
 
-    $sql .= " ORDER BY t.created_at DESC";
+    $countStmt = $pdo->prepare("SELECT COUNT(*) " . $whereSql);
+    $countStmt->execute($params);
+    $totalRows = (int) $countStmt->fetchColumn();
+    $totalPages = max(1, (int) ceil($totalRows / $perPage));
+    $page = min($page, $totalPages);
+    $offset = ($page - 1) * $perPage;
+
+    $sql = "
+        SELECT t.*, c.name as category_name, c.icon as category_icon,
+               l.building_name, l.room_number,
+               tech.full_name as technician_name
+        " . $whereSql . " ORDER BY t.created_at DESC LIMIT {$perPage} OFFSET {$offset}";
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
@@ -84,7 +96,7 @@ include_once INCLUDES_PATH . 'sidebar.php';
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
                 <div>
                     <h5 class="cf-card-title mb-1">Fault Reports Log</h5>
-                    <small class="text-muted">Viewing <?= count($tickets) ?> incident(s)</small>
+                    <small class="text-muted">Showing <?= count($tickets) ?> of <?= $totalRows ?> incident(s)</small>
                 </div>
                 <a href="<?= BASE_URL ?>student/report-fault.php" class="btn btn-primary btn-sm fw-semibold shadow-sm px-3">
                     <i class="bi bi-plus-lg me-1"></i> File New Report
@@ -206,6 +218,7 @@ include_once INCLUDES_PATH . 'sidebar.php';
                         </tbody>
                     </table>
                 </div>
+                <?= render_pagination($page, $totalPages, $_GET) ?>
             <?php endif; ?>
         </div>
 

@@ -23,6 +23,13 @@ $pdo = get_db_connection();
 
 $input = json_decode(file_get_contents('php://input'), true) ?? $_POST;
 $action = $input['action'] ?? '';
+$csrfToken = $input['csrf_token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !verify_csrf_token($csrfToken)) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'Invalid request method or CSRF token.']);
+    exit;
+}
 
 try {
     // -------------------------------------------------------------------------
@@ -70,12 +77,15 @@ try {
             exit;
         }
 
+        $payerEmail = !empty($currentUser['email']) ? $currentUser['email'] : ($ticket['reporter_email'] ?? '');
+        $payerPhone = !empty($currentUser['phone']) ? $currentUser['phone'] : (!empty($ticket['reporter_phone']) ? $ticket['reporter_phone'] : '+233200000000');
+
         $initData = PaymentService::initializePayment(
             $ticketId,
             $currentUser['id'],
             (float) $ticket['billing_amount'],
-            $currentUser['email'] ?: $ticket['reporter_email'],
-            $currentUser['phone'] ?: ($ticket['reporter_phone'] ?: '+233200000000')
+            $payerEmail,
+            $payerPhone
         );
 
         $initData['ticket_number'] = $ticket['ticket_number'];
@@ -97,6 +107,23 @@ try {
         if (empty($reference)) {
             http_response_code(400);
             echo json_encode(['success' => false, 'message' => 'Payment reference is required for verification.']);
+            exit;
+        }
+
+        // Verify ownership before confirming payment
+        $ownerStmt = $pdo->prepare("
+            SELECT p.user_id, t.reporter_id
+            FROM payments p
+            JOIN tickets t ON p.ticket_id = t.id
+            WHERE p.payment_reference = ?
+            LIMIT 1
+        ");
+        $ownerStmt->execute([$reference]);
+        $ownerRow = $ownerStmt->fetch();
+
+        if ($ownerRow && (int) $ownerRow['user_id'] !== (int) $currentUser['id'] && (int) $ownerRow['reporter_id'] !== (int) $currentUser['id'] && $currentUser['role'] !== 'admin') {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Unauthorized: You cannot verify this payment reference.']);
             exit;
         }
 

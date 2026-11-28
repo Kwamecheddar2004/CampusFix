@@ -31,15 +31,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $desc       = trim($_POST['description'] ?? '');
 
         if (!empty($name)) {
-            $slug = strtolower(trim(preg_replace('/[^A-Za-z0-9-]+/', '-', $name)));
-            $insStmt = $pdo->prepare("
-                INSERT INTO categories (name, slug, description, department_in_charge, icon, color_code, is_active, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, 1, NOW())
-            ");
-            $insStmt->execute([$name, $slug, $desc, $department, $icon, $colorCode]);
+            $slug = trim(strtolower(preg_replace('/[^A-Za-z0-9-]+/', '-', $name)), '-');
+            $chkStmt = $pdo->prepare("SELECT id FROM categories WHERE name = ? OR slug = ? LIMIT 1");
+            $chkStmt->execute([$name, $slug]);
+            if ($chkStmt->fetch()) {
+                flash_message('danger', "A category named '{$name}' already exists.");
+            } else {
+                $insStmt = $pdo->prepare("
+                    INSERT INTO categories (name, slug, description, department_in_charge, icon, color_code, is_active, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, 1, NOW())
+                ");
+                $insStmt->execute([$name, $slug, $desc, $department, $icon, $colorCode]);
 
-            log_activity($user['id'], 'category_created', 'category', (int)$pdo->lastInsertId(), ['name' => $name]);
-            flash_message('success', "Category '{$name}' created successfully.");
+                log_activity($user['id'], 'category_created', 'category', (int)$pdo->lastInsertId(), ['name' => $name]);
+                flash_message('success', "Category '{$name}' created successfully.");
+            }
+            header("Location: " . BASE_URL . "admin/categories.php");
+            exit;
+        }
+    }
+
+    // Action 2: Update Category
+    if ($action === 'update_category') {
+        $catId      = (int) ($_POST['category_id'] ?? 0);
+        $name       = trim($_POST['name'] ?? '');
+        $department = trim($_POST['department_in_charge'] ?? 'General Services');
+        $icon       = trim($_POST['icon'] ?? 'bi-gear');
+        $colorCode  = trim($_POST['color_code'] ?? '#0d6efd');
+        $desc       = trim($_POST['description'] ?? '');
+
+        if ($catId > 0 && !empty($name)) {
+            $slug = trim(strtolower(preg_replace('/[^A-Za-z0-9-]+/', '-', $name)), '-');
+            $chkStmt = $pdo->prepare("SELECT id FROM categories WHERE (name = ? OR slug = ?) AND id != ? LIMIT 1");
+            $chkStmt->execute([$name, $slug, $catId]);
+            if ($chkStmt->fetch()) {
+                flash_message('danger', "Another category with name '{$name}' already exists.");
+            } else {
+                $upStmt = $pdo->prepare("
+                    UPDATE categories
+                    SET name = ?, slug = ?, description = ?, department_in_charge = ?, icon = ?, color_code = ?
+                    WHERE id = ?
+                ");
+                $upStmt->execute([$name, $slug, $desc, $department, $icon, $colorCode, $catId]);
+
+                log_activity($user['id'], 'category_updated', 'category', $catId, ['name' => $name]);
+                flash_message('success', "Category '{$name}' updated successfully.");
+            }
             header("Location: " . BASE_URL . "admin/categories.php");
             exit;
         }
@@ -118,8 +155,20 @@ include_once INCLUDES_PATH . 'sidebar.php';
                         <p class="text-secondary small mb-3" style="font-size: 0.8rem; line-height: 1.4;"><?= htmlspecialchars($cat['description'] ?? 'No description.') ?></p>
 
                         <div class="pt-2 border-top d-flex justify-content-between align-items-center small text-muted">
-                            <span>Open Reports: <strong><?= $cat['active_incidents'] ?></strong></span>
-                            <span>Total: <strong><?= $cat['total_incidents'] ?></strong></span>
+                            <span>Open: <strong><?= $cat['active_incidents'] ?></strong> &bull; Total: <strong><?= $cat['total_incidents'] ?></strong></span>
+                            <button type="button"
+                                    class="btn btn-light btn-sm border py-0 px-2 btn-edit-category"
+                                    style="font-size: 0.72rem;"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#editCategoryModal"
+                                    data-id="<?= $cat['id'] ?>"
+                                    data-name="<?= htmlspecialchars($cat['name']) ?>"
+                                    data-dept="<?= htmlspecialchars($cat['department_in_charge']) ?>"
+                                    data-icon="<?= htmlspecialchars($cat['icon']) ?>"
+                                    data-color="<?= htmlspecialchars($cat['color_code']) ?>"
+                                    data-desc="<?= htmlspecialchars($cat['description'] ?? '') ?>">
+                                <i class="bi bi-pencil"></i> Edit
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -176,6 +225,65 @@ include_once INCLUDES_PATH . 'sidebar.php';
         </div>
     </div>
 </div>
+
+<!-- Modal: Edit Category -->
+<div class="modal fade" id="editCategoryModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form method="POST" action="">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="update_category">
+                <input type="hidden" name="category_id" id="edit_cat_id">
+
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square"></i> Edit Fault Category</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-secondary">Category Name *</label>
+                        <input type="text" name="name" id="edit_cat_name" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-secondary">Department in Charge *</label>
+                        <input type="text" name="department_in_charge" id="edit_cat_dept" class="form-control" required>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold text-secondary">Bootstrap Icon Class</label>
+                            <input type="text" name="icon" id="edit_cat_icon" class="form-control">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold text-secondary">Badge Color Code</label>
+                            <input type="color" name="color_code" id="edit_cat_color" class="form-control form-control-color w-100">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-secondary">Description</label>
+                        <textarea class="form-control" name="description" id="edit_cat_desc" rows="2"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm fw-semibold px-3">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+document.querySelectorAll('.btn-edit-category').forEach(btn => {
+    btn.addEventListener('click', function () {
+        document.getElementById('edit_cat_id').value = this.dataset.id;
+        document.getElementById('edit_cat_name').value = this.dataset.name;
+        document.getElementById('edit_cat_dept').value = this.dataset.dept;
+        document.getElementById('edit_cat_icon').value = this.dataset.icon;
+        document.getElementById('edit_cat_color').value = this.dataset.color;
+        document.getElementById('edit_cat_desc').value = this.dataset.desc;
+    });
+});
+</script>
 
 <?php include_once INCLUDES_PATH . 'footer.php'; ?>
 

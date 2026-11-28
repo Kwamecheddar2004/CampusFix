@@ -169,7 +169,7 @@ $pageTitle = 'Payment Receipt - ' . $payment['receipt_number'];
                         </a>
                     </div>
                     <div class="text-secondary small"><?= htmlspecialchars($payment['ticket_title']) ?></div>
-                    <div class="text-secondary small"><?= htmlspecialchars($payment['building_name'] ?: '') ?> <?= !empty($payment['room_name']) ? '– ' . htmlspecialchars($payment['room_name']) : '' ?></div>
+                    <div class="text-secondary small"><?= htmlspecialchars($payment['building_name'] ?: '') ?> <?= !empty($payment['room_number']) ? '– ' . htmlspecialchars($payment['room_number']) : '' ?></div>
                     <div class="text-muted small">Category: <?= htmlspecialchars($payment['category_name'] ?: 'Maintenance') ?></div>
                 </div>
             </div>

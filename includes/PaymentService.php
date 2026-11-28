@@ -445,7 +445,7 @@ class PaymentService
             $stmt = $pdo->prepare("
                 SELECT p.*, u.full_name as payer_name, u.email as payer_email, u.user_code as student_id,
                        t.ticket_number, t.title as ticket_title, t.billing_description,
-                       c.name as category_name, l.building_name, l.room_name
+                       c.name as category_name, l.building_name, l.room_number
                 FROM payments p
                 JOIN users u ON p.user_id = u.id
                 JOIN tickets t ON p.ticket_id = t.id

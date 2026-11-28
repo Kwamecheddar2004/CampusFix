@@ -53,9 +53,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'currency_code'         => trim($_POST['currency_code'] ?? 'GHS')
         ];
 
-        $upStmt = $pdo->prepare("UPDATE system_settings SET setting_value = ?, updated_at = NOW() WHERE setting_key = ?");
+        $upStmt = $pdo->prepare("
+            INSERT INTO system_settings (setting_key, setting_value, setting_group, updated_at)
+            VALUES (?, ?, 'general', NOW())
+            ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = NOW()
+        ");
         foreach ($settingsToUpdate as $key => $val) {
-            $upStmt->execute([$val, $key]);
+            $upStmt->execute([$key, $val]);
         }
 
         log_activity($user['id'], 'notification_settings_updated', 'system');

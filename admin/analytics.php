@@ -112,22 +112,27 @@ try {
     $techActive    = array_map('intval', array_column($techData, 'active_jobs'));
     $techCompleted = array_map('intval', array_column($techData, 'completed_jobs'));
 
-    // 5. Recent 7-Day Velocity Data
+    // 5. Recent 7-Day Velocity Data (always built from live DB counts per day)
     $trendStmt = $pdo->query("
-        SELECT DATE_FORMAT(created_at, '%b %d') as day_label, COUNT(id) as count
+        SELECT DATE(created_at) as day_key, COUNT(id) as count
         FROM tickets
-        WHERE created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
-        GROUP BY DATE(created_at), DATE_FORMAT(created_at, '%b %d')
+        WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+        GROUP BY DATE(created_at)
         ORDER BY DATE(created_at) ASC
     ");
-    $trendData = $trendStmt->fetchAll();
+    $trendRows = $trendStmt->fetchAll();
+    $countsByDay = [];
+    foreach ($trendRows as $row) {
+        $countsByDay[$row['day_key']] = (int) $row['count'];
+    }
 
-    $trendLabels = array_column($trendData, 'day_label');
-    $trendValues = array_map('intval', array_column($trendData, 'count'));
-
-    if (empty($trendLabels)) {
-        $trendLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-        $trendValues = [1, 2, 0, 1, 3, 1, 2];
+    $trendLabels = [];
+    $trendValues = [];
+    for ($i = 6; $i >= 0; $i--) {
+        $ts = strtotime("-{$i} days");
+        $dayKey = date('Y-m-d', $ts);
+        $trendLabels[] = date('M d', $ts);
+        $trendValues[] = $countsByDay[$dayKey] ?? 0;
     }
 
     // 6. Recurring Problem Hotspots (Category + Building + Room clusters)
