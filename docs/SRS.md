@@ -1,8 +1,8 @@
 # Software Requirements Specification (SRS)
 ## CampusFix – Campus Maintenance and IT Fault Reporting & Management System
 
-**Document Version:** 1.0.0  
-**Status:** Approved for Implementation (Stage 1)  
+**Document Version:** 1.1.0  
+**Status:** Final — Implemented & Verified  
 **Standard:** IEEE Std 830-1998 Compliant  
 **Project Lead:** Kwame Bonsu & Engineering Group Team  
 **Institution:** University Campus Technology Project  

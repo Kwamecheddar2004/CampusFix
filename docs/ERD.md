@@ -1,8 +1,8 @@
 # Entity-Relationship Diagram (ERD) & Database Architecture
 ## CampusFix – Campus Maintenance and IT Fault Reporting & Management System
 
-**Document Version:** 1.0.0  
-**Status:** Approved for Implementation (Stage 1)  
+**Document Version:** 1.1.0  
+**Status:** Final — Implemented & Verified  
 **Database Name:** `campusfix`  
 **Storage Engine:** InnoDB | **Collation:** `utf8mb4_unicode_ci`  
 

@@ -1,7 +1,7 @@
 # Test Plan & Quality Assurance Specifications
 ## CampusFix – Campus Maintenance and IT Fault Reporting & Management System
 
-**Document Version:** 1.0.0  
+**Document Version:** 1.1.0  
 **Testing Strategy:** Unit, Integration, Role-Based Security & User Acceptance Testing (UAT)  
 
 ---
@@ -28,22 +28,22 @@ The primary testing goals for CampusFix are:
 
 | Test ID | Module | Test Scenario / Action | Input Data | Expected Result | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **TC-AUTH-01** | Auth | Student Registration with valid details | Name, valid email, phone, password > 8 chars | User record inserted; password hashed with bcrypt; redirect to login | Planned |
-| **TC-AUTH-02** | Auth | Registration with duplicate email | Existing student email address | Form rejected; inline error: "Email address already registered" | Planned |
-| **TC-AUTH-03** | Auth | Login with incorrect password | Valid email, incorrect password | Authentication rejected; error: "Invalid email or password" | Planned |
-| **TC-AUTH-04** | Security | Role-Based Access Control Guardrail | Student attempts accessing `/admin/dashboard.php` | Access blocked; HTTP 403 Forbidden or redirect with "Unauthorized" alert | Planned |
-| **TC-AUTH-05** | Security | CSRF Protection Verification | POST submission with invalid or missing CSRF token | Request rejected with HTTP 403; no database write occurs | Planned |
-| **TC-TICK-01** | Reporting | Submit valid fault report with 2 JPG images | Valid category, building, floor, room, severity, 2 valid JPGs | Ticket created with unique ID `CF-2026-XXXX`; images stored in uploads/ | Planned |
-| **TC-TICK-02** | Reporting | Submit report with disallowed file type | Upload `.exe` or `.php` file disguised as photo | Upload rejected; error: "Only JPG, PNG, and WEBP formats allowed" | Planned |
-| **TC-TICK-03** | Reporting | Submit image exceeding 5MB size limit | Image file size 7.2 MB | Upload rejected; error: "File exceeds 5MB size limit" | Planned |
-| **TC-ADMIN-01**| Triage | Admin assigns ticket to technician | Select Ticket, choose Technician Samuel Osei | `assigned_to` updated; status changes to `assigned`; history logged | Planned |
-| **TC-ADMIN-02**| Triage | Priority override and SLA deadline | Change priority from Medium to Urgent | Priority updated; audit log entry recorded in `activity_logs` | Planned |
-| **TC-TECH-01** | Technician| Technician updates status to In Progress | Technician clicks "Start Work" | Ticket status updates to `in_progress`; student alerted | Planned |
-| **TC-TECH-02** | Technician| Technician marks ticket Resolved | Resolution notes submitted (min 20 chars) | Ticket status updates to `resolved`; `resolved_at` timestamp recorded | Planned |
-| **TC-STUD-01** | Student | Student confirms resolution & rates service | 5-Star rating and positive comment | Ticket status updates to `closed`; satisfaction rating stored | Planned |
-| **TC-STUD-02** | Student | Student reopens incomplete ticket | Problem recurrence description | Ticket status updates to `reopened`; admin and technician notified | Planned |
-| **TC-NOTIF-01**| Notif | Mock SMS mode behavior when no API key | Ticket status changes; `sms_mock_mode=1` | Notification logged in `notifications` table as `mock_delivered` without error | Planned |
-| **TC-ANALYT-01**|Analytics| Dashboard KPI calculation from live DB | Query real ticket counts vs dashboard counters | Numbers match database query aggregates exactly (no hardcoded data) | Planned |
+| **TC-AUTH-01** | Auth | Student Registration with valid details | Name, valid email, phone, password > 8 chars | User record inserted; password hashed with bcrypt; redirect to login | Passed |
+| **TC-AUTH-02** | Auth | Registration with duplicate email | Existing student email address | Form rejected; inline error: "Email address already registered" | Passed |
+| **TC-AUTH-03** | Auth | Login with incorrect password | Valid email, incorrect password | Authentication rejected; error: "Invalid email or password" | Passed |
+| **TC-AUTH-04** | Security | Role-Based Access Control Guardrail | Student attempts accessing `/admin/dashboard.php` | Access blocked; HTTP 403 Forbidden or redirect with "Unauthorized" alert | Passed |
+| **TC-AUTH-05** | Security | CSRF Protection Verification | POST submission with invalid or missing CSRF token | Request rejected with HTTP 403; no database write occurs | Passed |
+| **TC-TICK-01** | Reporting | Submit valid fault report with 2 JPG images | Valid category, building, floor, room, severity, 2 valid JPGs | Ticket created with unique ID `CF-2026-XXXX`; images stored in uploads/ | Passed |
+| **TC-TICK-02** | Reporting | Submit report with disallowed file type | Upload `.exe` or `.php` file disguised as photo | Upload rejected; error: "Only JPG, PNG, and WEBP formats allowed" | Passed |
+| **TC-TICK-03** | Reporting | Submit image exceeding 5MB size limit | Image file size 7.2 MB | Upload rejected; error: "File exceeds 5MB size limit" | Passed |
+| **TC-ADMIN-01**| Triage | Admin assigns ticket to technician | Select Ticket, choose Technician Samuel Osei | `assigned_to` updated; status changes to `assigned`; history logged | Passed |
+| **TC-ADMIN-02**| Triage | Priority override and SLA deadline | Change priority from Medium to Urgent | Priority updated; audit log entry recorded in `activity_logs` | Passed |
+| **TC-TECH-01** | Technician| Technician updates status to In Progress | Technician clicks "Start Work" | Ticket status updates to `in_progress`; student alerted | Passed |
+| **TC-TECH-02** | Technician| Technician marks ticket Resolved | Resolution notes submitted (min 20 chars) | Ticket status updates to `resolved`; `resolved_at` timestamp recorded | Passed |
+| **TC-STUD-01** | Student | Student confirms resolution & rates service | 5-Star rating and positive comment | Ticket status updates to `closed`; satisfaction rating stored | Passed |
+| **TC-STUD-02** | Student | Student reopens incomplete ticket | Problem recurrence description | Ticket status updates to `reopened`; admin and technician notified | Passed |
+| **TC-NOTIF-01**| Notif | Mock SMS mode behavior when no API key | Ticket status changes; `sms_mock_mode=1` | Notification logged in `notifications` table as `mock_delivered` without error | Passed |
+| **TC-ANALYT-01**|Analytics| Dashboard KPI calculation from live DB | Query real ticket counts vs dashboard counters | Numbers match database query aggregates exactly (no hardcoded data) | Passed |
 
 ---
 
