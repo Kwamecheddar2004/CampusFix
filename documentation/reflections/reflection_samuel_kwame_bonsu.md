@@ -2,7 +2,7 @@
 ## CampusFix – Campus Maintenance and IT Fault Reporting & Management System
 
 **Student Name:** Samuel Kwame Bonsu  
-**Student ID:** `[Insert Your Student ID]`  
+**Student ID:** 5240100412  
 **Project Role:** Project Lead — Architecture, Database, Security & Payment Integration (`Member 1`)  
 **GitHub Account & Commits:** `@Kwamecheddar2004` (e.g., `91b30c1`, `6699c7e`, `c851d09`, `2e89621`)
 
