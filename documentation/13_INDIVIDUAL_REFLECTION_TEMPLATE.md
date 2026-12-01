@@ -1,33 +1,40 @@
 # Individual Reflection (One-Page Template)
 ## CampusFix – Campus Maintenance and IT Fault Reporting & Management System
-
-> **Instructions for Each Team Member:** Copy this template into your own file (e.g., `documentation/reflections/reflection_<yourname>.md` or export as a 1-page PDF), keep it concise (~400–550 words to fit cleanly on one page), replace the bracketed placeholders, and commit it from **your own GitHub account**.
-
 ---
 
-**Student Name:** `[Full Name]`  
-**Student ID:** `[Student ID]`  
-**Project Role:** `[e.g., Member 3 — Student Module & Media Upload Specialist]`  
-**GitHub Username / Commit(s):** `[e.g., @username — commit hash / PR]`
+# CAMPUSFIX – INDIVIDUAL REFLECTION
 
----
+**Student Name:** Asenso Jutice  
+**Student ID:** 5240100411  
+**Project Role:** Database Design and Management  
+**GitHub Username:** @Justice123w
 
 ### 1. My Contribution to CampusFix
-Describe the specific modules, files, and deliverables you designed, implemented, or tested during the 8-week sprints:
-- `[File / feature 1, e.g., Implemented cascading building-room selection and multi-image validation in student/report-fault.php and includes/UploadService.php]`
-- `[File / feature 2, e.g., Built ticket status tracking stepper, 7-day reopen rule, and automated QA test assertions]`
-- `[Teamwork / Git workflow contribution, e.g., Reviewed pull requests on develop and resolved merge conflicts]`
 
-### 2. Connection to Course Unit 1: `[Unit Code & Name — e.g., Software Engineering / Systems Analysis & Design]`
-Explain how concepts from this unit shaped your work on CampusFix:
-- **Requirements & Modeling:** Applying IEEE 830 specification writing (`docs/SRS.md`), Use Case & Sequence diagrams (`docs/USE_CASE_DIAGRAMS.md`), and Agile sprint planning (`docs/PROJECT_PLAN_AND_SPRINTS.md`) helped convert vague campus maintenance complaints into testable functional requirements (`FR-REPORT`, `FR-TRACK`, `FR-ADMIN`) and clear state-machine transitions (`Pending → Assigned → In Progress → Resolved → Closed`).
-- **Verification & Risk Management:** Designing structured test cases (`documentation/08_TEST_PLAN_AND_TEST_CASES.md`), automated regression checks (`tests/test_runner.php`), and a risk register (`RSK-01` to `RSK-06`) caught integration defects early (such as SQL schema mismatches and JSON warning leaks) before final deployment.
+My primary contribution to the CampusFix project was in the area of Database Design and Management. I participated in designing the Entity Relationship Diagram (ERD), which helped provide a visual representation of the database structure and how the different entities interact.
 
-### 3. Connection to Course Unit 2: `[Unit Code & Name — e.g., Database Systems / Web Application Security]`
-Explain how concepts from a second course unit were applied in practice:
-- **Relational Modeling / Security Engineering:** Applying Third Normal Form (3NF) normalization (`docs/ERD.md`, 11 InnoDB tables with foreign-key constraints and indexes in `database/campusfix.sql`) prevented data anomalies across tickets, assignments, status history, and payments.
-- **Security Controls:** Implementing OWASP defensive practices—`PASSWORD_BCRYPT` hashing, parameterized PDO queries against SQL injection, 64-character CSRF tokens, `htmlspecialchars()` XSS output escaping, MIME-type inspection via `finfo`, and role-based access control (`require_role()`)—reinforced the security principles studied in lectures.
+I also contributed to identifying the appropriate database entities and their corresponding attributes based on the system's requirements. Additionally, I participated in establishing relationships between the various database tables to ensure that information could be properly connected and retrieved.
 
-### 4. Key Challenge, Lesson Learned & Future Improvement
-- **Challenge & Resolution:** `[Describe one concrete technical or coordination challenge you encountered—e.g., aligning team database migrations or coordinating feature merges between develop and main—and how you resolved it.]`
-- **What I Would Improve Next:** `[e.g., Adding unit-level CI automation via GitHub Actions or QR-code asset tagging for lecture-room hardware.]`
+Another important aspect of my contribution was participating in the creation of database tables using MySQL. I also helped define primary keys and foreign keys to establish relationships between tables and maintain data integrity. Through these activities, I gained practical experience in translating system requirements into a structured relational database.
+
+### 2. Connection to Course Unit 1: Software Engineering / Systems Analysis and Design
+
+The concepts learned in Software Engineering and Systems Analysis and Design were relevant to my contribution to CampusFix. In particular, requirements analysis and system modelling helped me understand the importance of identifying the information a system needs before designing its database.
+
+The development of the ERD demonstrated how system requirements can be translated into a visual database model. It also helped me appreciate the importance of proper planning, collaboration and documentation when developing software systems. I learned that effective database design begins with understanding the problem the system intends to solve.
+
+### 3. Connection to Course Unit 2: Database Systems
+
+Database Systems was directly connected to my responsibilities in the project. Concepts such as entities, attributes, relationships, primary keys and foreign keys were applied during the database design process.
+
+Working with MySQL provided practical experience in creating database tables and defining relationships. I also gained a better understanding of how relational database structures help organize information, maintain consistency and support efficient data management.
+
+The project helped bridge the gap between theoretical database concepts and their practical application in developing a real-world system.
+
+### 4. Key Challenge, Lesson Learned and Future Improvement
+
+**Challenges:** Some of the major challenges I encountered included identifying the appropriate entities, establishing relationships between tables, understanding the proper use of primary and foreign keys, and avoiding data redundancy. These challenges made me realize that database design requires careful analysis and proper planning.
+
+**Lessons Learned and Future Improvement:** I learned that a well-designed database is essential to the successful development of any information management system. I also realized the importance of teamwork and communicating with other developers to ensure that the database supports the needs of the entire application.
+
+In future projects, I intend to improve my knowledge of database normalization, SQL and database optimization to become more confident and effective in database design and management.
